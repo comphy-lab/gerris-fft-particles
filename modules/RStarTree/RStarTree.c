@@ -123,6 +123,43 @@ boolean RemoveRST(const char *name)
 
 /************************************************************************/
 
+/* Derive the on-disk ABI from the writer instead of trusting stored sizes. */
+static boolean CheckOpenHeader(RSTREE R)
+{
+  refparameters par= &R->parameters._;
+  rstree layout;
+  refparameters expected= &layout.parameters._;
+
+  if (par->height < 1 || par->height > chainlen ||
+      par->pagelen <= 0 || (size_t)par->pagelen > sizeof(typnode) ||
+      (par->unique != FALSE && par->unique != TRUE))
+    return FALSE;
+
+  layout.RSTDone= TRUE;
+  SetBase(&layout,par->pagelen,par->unique);
+  if (!layout.RSTDone ||
+      par->maxdim != expected->maxdim ||
+      par->SIZEinfo != expected->SIZEinfo ||
+      par->direntrylen != expected->direntrylen ||
+      par->dataentrylen != expected->dataentrylen ||
+      par->SIZE_DIRnofentries != expected->SIZE_DIRnofentries ||
+      par->SIZE_DATAnofentries != expected->SIZE_DATAnofentries ||
+      par->dirM != expected->dirM || par->dataM != expected->dataM ||
+      par->dirMwords != expected->dirMwords ||
+      par->dataMwords != expected->dataMwords ||
+      par->dirm != expected->dirm || par->datam != expected->datam ||
+      par->nbrsexam != expected->nbrsexam ||
+      par->minfillpercent != expected->minfillpercent ||
+      par->reinstpercent != expected->reinstpercent ||
+      par->dirreinsertqty != expected->dirreinsertqty ||
+      par->datareinsertqty != expected->datareinsertqty)
+    return FALSE;
+
+  R->dirnodelen= layout.dirnodelen;
+  R->datanodelen= layout.datanodelen;
+  return TRUE;
+}
+
 boolean OpenRST(RSTREE *r,
                 const char *name,
 		const char *mode)
@@ -131,10 +168,13 @@ boolean OpenRST(RSTREE *r,
   RSTREE R;
   refparameters par;
   
-  if (*r != NULL) {
+  if (*r != NULL || !name || !mode ||
+      strlen(name) >= sizeof(RSTName) - sizeof(dirPDsuffix) + 1) {
     return FALSE;
   }
   *r= (RSTREE)malloc(sizeof(rstree));
+  if (!*r)
+    return FALSE;
   R= *r;
   strcpy((*R).dirname,name);
   (*R).RSTDone= TRUE;
@@ -158,13 +198,23 @@ boolean OpenRST(RSTREE *r,
     free(R); *r= NULL;
     return FALSE;
   }
-  SetCheckDir(R,FALSE);
-  SetCheckData(R,FALSE);
+  if (!CheckOpenHeader(R)) {
+    fprintf(stderr,"Incompatible R*-tree header in '%s'\n",R->dirname);
+    FastCloseRSFiles(R);
+    free(R); *r= NULL;
+    return FALSE;
+  }
   AllocBuffers(R);
+  if (!R->RSTDone) {
+    FastCloseRSFiles(R);
+    DeallocBuffers(R);
+    free(R); *r= NULL;
+    return FALSE;
+  }
   (*R).dir.bl= (*par).pagelen;
   (*R).data.bl= (*par).pagelen;
-  GetNode(R,(*R).N[1],rootblocknumb,1); (*R).P[1]= rootblocknumb;
   InitCount(R);
+  GetNode(R,(*R).N[1],rootblocknumb,1); (*R).P[1]= rootblocknumb;
   if (! (*R).RSTDone) {
     FastCloseRSFiles(R);
     DeallocBuffers(R);
