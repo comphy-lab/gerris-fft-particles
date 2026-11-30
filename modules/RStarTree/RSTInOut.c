@@ -91,15 +91,23 @@ void ReadPage(RSTREE R,
               void *block)
 
 {
-  int pnb; /* position or nbytes */
-  
-  pnb= lseek(fd.f,(off_t)pagenr*(off_t)fd.bl,SEEK_SET);
-  if (pnb != -1) {
-    pnb= read(fd.f,block,fd.bl);
+  off_t offset;
+  ssize_t nbytes;
+
+  if (pagenr < 0 || fd.bl <= 0) {
+    R->RSTDone= FALSE;
+    return;
   }
-  if (pnb <= 0) {
-    (*R).RSTDone= FALSE;
+  offset= (off_t)pagenr * (off_t)fd.bl;
+  if (lseek(fd.f,offset,SEEK_SET) == (off_t)-1) {
+    R->RSTDone= FALSE;
+    return;
   }
+  do {
+    nbytes= read(fd.f,block,fd.bl);
+  } while (nbytes < 0 && errno == EINTR);
+  if (nbytes != fd.bl)
+    R->RSTDone= FALSE;
 }
 
 /************************************************************************/

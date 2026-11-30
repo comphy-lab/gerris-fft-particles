@@ -392,6 +392,12 @@ void AllocBuffers(RSTREE R)
   }
   (*R).helpdirnode= (refnode)malloc((*R).dirnodelen);
   (*R).helpdatanode= (refnode)malloc((*R).datanodelen);
+  for (i= 1; i <= (*par).height; i++) {
+    if (!(*R).N[i])
+      (*R).RSTDone= FALSE;
+  }
+  if (!(*R).Nsibling || !(*R).helpdirnode || !(*R).helpdatanode)
+    (*R).RSTDone= FALSE;
 }
 
 /***********************************************************************/
